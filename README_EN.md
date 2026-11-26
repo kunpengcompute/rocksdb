@@ -11,17 +11,34 @@ RocksDB is a high-performance, persistent, and embedded key-value storage engine
 ## Directory Structure<a name="EN-US_TOPIC_0000002551702481"></a>
 
 ```txt
-├── docs                                    # Project documentation
-│   ├── LICENSE                             # Document license
-│   └── en                                  # Document directory
-│       ├── figures                         # Directory of figures in documents
-│       ├── public_sys-resources            # Public resource directory
-│       ├── installation_guide.md           # Installation guide
-│       └── release_notes.md                # Release notes
-├── 6.1.2-optimization.patch                # Optimization patch (version 6.1.2)
-├── rocksdb-8.3.3-kae_zstd.patch            # Optimization patch (version 8.3.3)
-├── LICENSE                                 # Software license
-└── README_EN.md                            # Project introduction
+├── docs                                       # Project documentation
+│   ├── en                                     # English documentation
+│   │   ├── figures                            # English figures
+│   │   ├── public_sys-resources               # English public resources
+│   │   ├── installation_guide.md              # Installation guide
+│   │   ├── menu_feature_guide.md              # Feature guide index
+│   │   └── release_notes.md                   # Release notes
+│   ├── zh                                     # Chinese documentation
+│   │   ├── figures                            # Chinese figures
+│   │   ├── public_sys-resources               # Chinese public resources
+│   │   ├── installation_guide.md              # Installation guide
+│   │   ├── menu_feature_guide.md              # Feature guide index
+│   │   └── release_notes.md                   # Release notes
+│   └── LICENSE                                # Document license (CC-BY 4.0)
+├── src                                        # Feature patches by version
+│   ├── rocksdb-6.1.2                          # Patches for 6.1.2
+│   │   └── feature-patches                    # Feature patches
+│   │       └── 0001-crc32-optimization.patch  # CRC32 optimization
+│   ├── rocksdb-6.26.1                         # Patches for 6.26.1
+│   │   └── feature-patches                    # Feature patches
+│   └── rocskdb-8.3.3                          # Patches for 8.3.3
+│       └── feature-patches                    # Feature patches
+│           └── 0001-kae_zstd.patch            # KAE zstd optimization
+├── COPYING.txt                                # GPL v2 license (inherited from upstream)
+├── LICENSE.Apache                             # Software license (Apache 2.0)
+├── LICENSE.leveldb                            # LevelDB code license
+├── README.md                                  # Chinese introduction
+└── README_EN.md                               # English introduction
 ```
 
 ## Version Description<a name="EN-US_TOPIC_0000002520662482"></a>
@@ -87,7 +104,7 @@ If you do not want your model or dataset to be mentioned in this project, or if 
 
 ## License<a name="EN-US_TOPIC_0000002520662484"></a>
 
-The code of this project is licensed under the Apache License 2.0. For details, see [LICENSE](LICENSE).
+The code of this project is licensed under the Apache License 2.0. For details, see [LICENSE](LICENSE.Apache).
 
 The documents of this project are licensed under CC-BY 4.0. For details, see [LICENSE](docs/LICENSE).
 
