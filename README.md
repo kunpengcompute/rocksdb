@@ -13,17 +13,34 @@ RocksDB是一款高性能、持久化的嵌入式kv（key value）存储引擎�
 ## 目录结构<a name="ZH-CN_TOPIC_0000002551702481"></a>
 
 ```txt
-├── docs                                    # 项目文档目录
-│   ├── LICENSE                             # 文档许可协议
-│   └── zh                                  # 中文文档目录
-│       ├── figures                         # 中文文档图片资料目录
-│       ├── public_sys-resources            # 中文公共资源目录
-│       ├── installation_guide.md           # 安装指南
-│       └── release_notes.md                # 版本说明书
-├── 6.1.2-optimization.patch                # 6.1.2版本优化补丁
-├── rocksdb-8.3.3-kae_zstd.patch            # 8.3.3版本优化补丁
-├── LICENSE                                 # 软件许可协议
-└── README.md                               # 介绍文档
+├── docs                                       # 项目文档目录
+│   ├── en                                     # 英文文档目录
+│   │   ├── figures                            # 英文文档图片资料目录
+│   │   ├── public_sys-resources               # 英文公共资源目录
+│   │   ├── installation_guide.md              # 安装指南
+│   │   ├── menu_feature_guide.md              # 特性指南目录
+│   │   └── release_notes.md                   # 版本说明书
+│   ├── zh                                     # 中文文档目录
+│   │   ├── figures                            # 中文文档图片资料目录
+│   │   ├── public_sys-resources               # 中文公共资源目录
+│   │   ├── installation_guide.md              # 安装指南
+│   │   ├── menu_feature_guide.md              # 特性指南目录
+│   │   └── release_notes.md                   # 版本说明书
+│   └── LICENSE                                # 文档许可协议（CC-BY 4.0）
+├── src                                        # 各版本特性补丁目录
+│   ├── rocksdb-6.1.2                          # 6.1.2 版本补丁目录
+│   │   └── feature-patches                    # 特性补丁目录
+│   │       └── 0001-crc32-optimization.patch  # CRC32 优化补丁
+│   ├── rocksdb-6.26.1                         # 6.26.1 版本补丁目录
+│   │   └── feature-patches                    # 特性补丁目录
+│   └── rocskdb-8.3.3                          # 8.3.3 版本补丁目录
+│       └── feature-patches                    # 特性补丁目录
+│           └── 0001-kae_zstd.patch            # KAE zstd 优化补丁
+├── COPYING.txt                                # GPL v2 许可协议（继承自上游）
+├── LICENSE.Apache                             # 软件许可协议（Apache 2.0）
+├── LICENSE.leveldb                            # LevelDB 代码许可协议
+├── README.md                                  # 中文介绍文档
+└── README_EN.md                               # 英文介绍文档
 ```
 
 ## 版本说明<a name="ZH-CN_TOPIC_0000002520662482"></a>
@@ -89,7 +106,7 @@ RocksDB是一款高性能、持久化的嵌入式kv（key value）存储引擎�
 
 ## License<a name="ZH-CN_TOPIC_0000002520662484"></a>
 
-本项目的代码适用于Apache License 2.0许可证，具体请参见[LICENSE文件](docs/LICENSE)。
+本项目的代码适用于Apache License 2.0许可证，具体请参见[LICENSE文件](LICENSE.Apache)。
 
 本项目的文档适用于CC-BY 4.0许可证，具体请参见[LICENSE文件](docs/LICENSE)。
 
