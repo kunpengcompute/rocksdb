@@ -1,13 +1,15 @@
 # RocksDB 6.26.1 Memory Allocation Optimization Feature Guide
 
-<!-- md-trans-meta sourceCommit=d70fbb411c921cba0ce6bde35a94ac7ed5623923 translatedAt=2026-09-14T02:18:02.147Z pushedAt=2026-09-15T06:36:59.475Z -->
+<!-- md-trans-meta sourceCommit=cce4c41ab3f9713d7de44fe852178c394f759ac7 translatedAt=2026-11-13T05:59:40.297Z pushedAt=2026-11-16T03:55:40.985Z nl=2 -->
+
+This document introduces the RocksDB 6.26.1 memory allocation optimization feature. This feature uses the KQMalloc multi-threaded dynamic library to replace the default memory allocator of the process, reducing the small-object allocation latency and concurrency contention. This document is intended for users who need to improve RocksDB memory allocation efficiency on the Kunpeng platform.
 
 ## Feature Description
 
-### Introduction
+### Overview
 
 This document describes the method, environment requirements, and verification process for optimizing memory allocation in RocksDB via the KQMalloc memory allocator.
-As an embedded key-value storage engine, RocksDB frequently allocates and frees memory during operations such as reads/writes, caching, MemTable access, flush, and compaction, which can easily cause additional overhead and contention on the allocation path. It is therefore necessary to reduce memory allocation cost and improve memory management efficiency under concurrency.
+As an embedded key-value storage engine, RocksDB frequently allocates and frees memory during operations such as reads/writes, caching, MemTable access, flush, and compaction, which can easily cause additional overhead and contention on the allocation path. It is therefore necessary to reduce memory allocation costs and improve memory management efficiency under concurrency.
 This feature does not modify RocksDB application code. Instead, it switches the process's memory allocator via scripts and link configuration. This feature can be used independently or in combination with the GCC compilation optimization feature.
 
 ### Principles
@@ -37,14 +39,16 @@ The KQMalloc binary runtime environment requires glibc 2.34 or later. For detail
 
 **Table 3** OS and software requirements<a id="os-and-software-requirements"></a>
 
-| Item | Requirement | How to Obtain |
-| ----------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| OS | openEuler 24.03 LTS SP3 | [Link](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
-| GCC | 12.3.1 | Provided with openEuler 24.03 LTS SP3. |
-| JDK | 11 | Install it using Yum on openEuler 24.03 LTS SP3 when the network connection is normal. |
-| RocksDB | 6.26.1 | [Link](https://github.com/facebook/rocksdb/tree/v6.26.1) |
-| Optimization feature patches | Patches `0001` to `0005` | [Link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches) |
-| KQMalloc binary | v0.22.0 | [Link](https://repo.boostkit.osinfra.cn/boostcore/kqmalloc/release/v0.22.0/) |
+| Item          | Version                      | How to Obtain                                                                                                                                  |
+| ----------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| OS        | openEuler 24.03 LTS SP3 | [openEuler 24.03 LTS SP3 system image (everything-aarch64-dvd.iso) download address](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
+| OS        | openEuler 22.03 LTS SP4 | [openEuler 22.03 LTS SP4 system image (everything-aarch64-dvd.iso) download address](https://repo.huaweicloud.com/openeuler/openEuler-22.03-LTS-SP4/ISO/aarch64/openEuler-22.03-LTS-SP4-everything-aarch64-dvd.iso) |
+| RocksDB     | 6.26.1                  | [RocksDB v6.26.1 source code repository](https://github.com/facebook/rocksdb/tree/v6.26.1)                                                                              |
+| GCC         | 12.3.1 (24.03 LTS SP3)   | Install it using Yum.                                                                                                                              |
+| GCC         | 12.3.1 (22.03 LTS SP4)   | [GCC 12.3.1 package (gcc-12.3.1-2025.06-aarch64-linux.tar.gz) download address](https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz)                  |
+| Java        | 11                      | Install it using Yum.                                                                                                                              |
+| Memory allocation optimization patches | Patches `0001` to `0005`           | [RocksDB 6.26.1 memory allocation optimization feature patches (in feature-patches directory) download address](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches)                                           |
+| KQMalloc binary | v0.22.0                 | [Link](https://repo.boostkit.osinfra.cn/boostcore/kqmalloc/release/v0.22.0/)                                                          |
 
 ## Feature Installation and Usage
 
@@ -57,23 +61,32 @@ The KQMalloc binary runtime environment requires glibc 2.34 or later. For detail
    git checkout v6.26.1
    ```
 
-2. Install dependencies using Yum and configure environment variables.
+2. Download and install GCC 12.3.1.
 
    ```bash
-   yum install -y git make gcc-c++ snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
+   cd ~
+   wget https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   tar -zxvf gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+
+   export PATH=~/gcc-12.3.1-2025.06-aarch64-linux/bin:$PATH
+   export LD_LIBRARY_PATH=~/gcc-12.3.1-2025.06-aarch64-linux/lib64:$LD_LIBRARY_PATH
+   export INCLUDE=~/gcc-12.3.1-2025.06-aarch64-linux/include:$INCLUDE
+   ```
+
+3. Install dependencies using Yum and configure environment variables.
+
+   ```bash
+   yum install -y git make snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
 
    export JAVA_HOME=/usr/lib/jvm/java-11
    export PATH=$JAVA_HOME/bin:$PATH
    ```
 
-3. (Optional) Obtain the patch files for the optimization feature and upload them to the `$HOME` directory.
+4. (Optional) Obtain the patch files for the optimization feature and upload them to the `$HOME` directory.
 
    For details about how to obtain the patches, see [Table 3](#os-and-software-requirements).
-
-4. (Optional) Go to the `$HOME/rocksdb` directory and apply the `0001` to `0005` patches in sequence according to the actual file names in the `feature-patches` directory. If no output is displayed, the patches are applied successfully.
-
-5. Compile the RocksDB JAR packages and related dynamic libraries to use the memory allocation optimization feature.
-
+5. (Optional) Go to the `$HOME/rocksdb` directory and apply the `0001` to `0005` patches in sequence according to the actual file names in the `feature-patches` directory. If no output is displayed, the patches are applied successfully.
+6. Compile the RocksDB JAR packages and related dynamic libraries to enable the memory allocation optimization feature.
    1. Compile the JAR packages and related dynamic libraries of RocksDB.
 
       ```bash
@@ -82,17 +95,7 @@ The KQMalloc binary runtime environment requires glibc 2.34 or later. For detail
       PORTABLE=1 DEBUG_LEVEL=0 make rocksdbjava -j$nproc DISABLE_WARNING_AS_ERROR=1 DISABLE_JEMALLOC=1
       ```
 
-   2. Replace the JAR package in the local Maven repository.
-
-      ```bash
-      cd "$HOME/rocksdb"
-      cp java/target/rocksdbjni-6.26.1-linux64.jar \
-         "~/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar"
-      cp java/target/rocksdbjni-6.26.1-linux64.jar.sha1 \
-         "~/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar.sha1"
-      ```
-
-6. Obtain the KQMalloc binary memory library.
+7. Obtain the KQMalloc binary memory library.
 
    Based on the current OS, CPU type, and compiler, download `kqmalloc-v0.22.0.tar.gz` as described in [Table 3](#os-and-software-requirements), and decompress it to the `$HOME/kqmalloc` directory. For details about the environment for using the KQMalloc binary, see [KQMalloc binary usage environment](#kqmalloc-binary-usage-environment).
 
@@ -103,26 +106,21 @@ The KQMalloc binary runtime environment requires glibc 2.34 or later. For detail
    tar -xzf kqmalloc-v0.22.0.tar.gz -C kqmalloc --strip-components=1
    ```
 
-7. Use `LD_PRELOAD` to load the KQMalloc memory library and run the performance test.
+   1. Use `LD_PRELOAD` to load the KQMalloc memory library.
 
-   ```bash
-   export LD_PRELOAD="$HOME/kqmalloc/HIP12/lib/libkqmalloc.so"
+      ```bash
+      export LD_PRELOAD="$HOME/kqmalloc/HIP12/lib/libkqmalloc.so"
+      ```
 
-   cd "$HOME/YCSB_RUN/YCSB_RUN/ycsb-rocksdb-binding-0.18.0-SNAPSHOT"
-   taskset -c 0-15 ./bin/ycsb run rocksdb -s \
-   -P workloads/workloada \
-   -p fieldlength=256 -p fieldcount=1 \
-   -p recordcount=100000000 -p operationcount=100000000 \
-   -p rocksdb.dir="$HOME/data/workload_data/" \
-   -p rocksdb.optionsfile="$HOME/data/configs/dbsnappyrun.ini" \
-   -p rocksdb.cfs=default -p table=default -threads 5
-   ```
+8. Run the test to verify whether the memory allocation optimization feature takes effect.
 
-   The combined use of GCC compilation optimization and memory allocation optimization yields an average 10% performance improvement across YCSB benchmark workloads a to f. [Figure 1](#performance-comparison-before-and-after-enabling-the-two-features) shows the comparison before and after optimization.
+   Take the YCSB benchmark as an example. For details, see [Kunpeng YCSB Test Guide](https://www.hikunpeng.com/document/detail/en/kunpengdbs/testguide/tstg/kunpengycsbformong_11_0001.html).
+
+   In the test, each RocksDB instance is bound to eight cores and runs with 16 threads. The dataset contains 100 million records with 256-byte values. Five YCSB client threads are used to execute YCSB workloads A to F in sequence. The combined use of GCC compilation optimization and memory allocation optimization yields a 10% performance improvement on average. [Figure 1](#performance-comparison-before-and-after-enabling-the-two-features) shows the comparison before and after optimization.
 
    **Figure 1** Performance comparison before and after enabling the two features<a id="performance-comparison-before-and-after-enabling-the-two-features"></a>
 
-   <img src="figures/performance-comparison-features-combined.png" alt="Performance comparison before and after enabling the two features" style="zoom:40%;" />
+   ![Performance comparison before and after enabling the two features](figures/performance-comparison-features-combined.png)
 
 ## Security Check and Hardening
 
@@ -133,7 +131,7 @@ echo 2 > /proc/sys/kernel/randomize_va_space
 cat /proc/sys/kernel/randomize_va_space
 ```
 
-![](figures/en-us_image_0000002504021297.png)
+![Screenshot of terminal command output for querying /proc/sys/kernel/randomize_va_space: the returned value 2 indicating that full ASLR is enabled](figures/en-us_image_0000002504021297.png)
 
 ## Change History
 

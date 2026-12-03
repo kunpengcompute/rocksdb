@@ -1,13 +1,15 @@
-# RocksDB 6.26.1 Dynamic Level Capacity Optimization Feature Guide
+# RocksDB 6.26.1 Dynamic Capacity Optimization Feature Guide
 
-<!-- md-trans-meta sourceCommit=d70fbb411c921cba0ce6bde35a94ac7ed5623923 translatedAt=2026-09-14T02:10:18.298Z pushedAt=2026-09-15T08:25:51.481Z -->
+<!-- md-trans-meta sourceCommit=9fdc25c6fe6c313ec75cc53a5ee8ff74e84190d8 translatedAt=2026-11-13T05:57:20.650Z pushedAt=2026-11-16T02:42:45.546Z nl=2 -->
+
+This document introduces the RocksDB 6.26.1 dynamic capacity optimization feature. This feature dynamically adjusts the capacity ratio between adjacent levels, expands the capacity of deeper levels, and reduces the number of levels that queries need to access as well as unnecessary compaction. This document is intended for users who need to lower read/write amplification and improve read/write performance.
 
 ## Feature Description
 
-### Introduction
+### Overview
 
-This document describes the principles, installation, and usage of the dynamic level capacity optimization feature for RocksDB 6.26.1.  
-The original level compaction in RocksDB uses a fixed level capacity growth ratio. Under continuously growing data volumes and mixed read/write workloads, this strategy may increase the number of levels that queries need to access, and immediately trigger compaction when a new level is enabled, causing extra I/O overhead and affecting read/write performance. The dynamic level capacity optimization feature dynamically adjusts the capacity ratio per level, expands the amount of data that deeper levels can hold, and reduces the number of levels that queries need to access as well as unnecessary compaction, thereby lowering read/write amplification and improving read/write performance. This feature does not change the MemTable, WAL, or SST file formats.
+This document mainly describes the principle, installation, and usage of the RocksDB 6.26.1 dynamic capacity optimization feature.
+The original level compaction in RocksDB uses a fixed level capacity growth ratio. Under continuously growing data volume and mixed read/write loads, this strategy may increase the number of levels that queries need to access, and trigger compaction immediately when a new level is enabled, causing extra I/O overhead and affecting read/write performance. The dynamic level capacity optimization feature dynamically adjusts the capacity ratio between adjacent levels, expands the amount of data that the deeper levels can hold, and reduces the number of levels that queries need to access as well as unnecessary compaction, thereby lowering read/write amplification and improving read/write performance. This feature does not change the MemTable, WAL, or SST file format.
 
 ### Principles
 
@@ -25,17 +27,19 @@ This document provides guidance based on specific environments. Before performin
 
 **Table 2** OS and software requirements<a id="os-and-software-requirements"></a>
 
-| Item | Requirement | How to Obtain |
-| ----------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| OS | openEuler 24.03 LTS SP3 | [Link](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
-| GCC | 12.3.1 | Provided with openEuler 24.03 LTS SP3. |
-| JDK | 11 | Install it using Yum on openEuler 24.03 LTS SP3 when the network connection is normal. |
-| RocksDB | 6.26.1 | [Link](https://github.com/facebook/rocksdb/tree/v6.26.1) |
-| Patch file | `0004_dynamic_capacity_opt.patch` | [Link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches) |
+| Item | Version | How to Obtain |
+| --- | --- | --- |
+| OS | openEuler 24.03 LTS SP3 | [openEuler 24.03 LTS SP3 image download page](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
+| OS | openEuler 22.03 LTS SP4 | [openEuler 22.03 LTS SP4 image download page](https://repo.huaweicloud.com/openeuler/openEuler-22.03-LTS-SP4/ISO/aarch64/openEuler-22.03-LTS-SP4-everything-aarch64-dvd.iso) |
+| RocksDB | 6.26.1 | [RocksDB 6.26.1 source code repository](https://github.com/facebook/rocksdb/tree/v6.26.1) |
+| GCC | 12.3.1 (24.03 LTS SP3) | Install it using Yum. |
+| GCC | 12.3.1 (22.03 LTS SP4) | [GCC 12.3.1 package download address](https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz) |
+| Java | 11 | Install it using Yum. |
+| Dynamic capacity optimization patch | `0004_dynamic_capacity_opt.patch` | [Patch acquisition path](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches) |
 
 ## Feature Installation and Usage
 
-The RocksDB dynamic level capacity optimization feature is developed for RocksDB 6.26.1 and is provided as a patch file. To install and use this feature, apply the patch file to the RocksDB source code and then compile RocksDB.
+The RocksDB dynamic capacity optimization feature is developed for RocksDB 6.26.1 and is provided as a patch file. To install and use this feature, apply the patch file to the RocksDB source code and then compile RocksDB.
 
 1. Use Git to clone RocksDB, switch to version 6.26.1, and place it in the `$HOME` directory.
 
@@ -46,27 +50,39 @@ The RocksDB dynamic level capacity optimization feature is developed for RocksDB
    git checkout v6.26.1
    ```
 
-2. Install dependencies using Yum and configure environment variables.
+2. Download and install GCC 12.3.1.
 
    ```bash
-   yum install -y git make gcc-c++ snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
+   cd ~
+   wget https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   tar -zxvf gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   
+   export PATH=~/gcc-12.3.1-2025.06-aarch64-linux/bin:$PATH
+   export LD_LIBRARY_PATH=~/gcc-12.3.1-2025.06-aarch64-linux/lib64:$LD_LIBRARY_PATH
+   export INCLUDE=~/gcc-12.3.1-2025.06-aarch64-linux/include:$INCLUDE
+   ```
+
+3. Install dependencies using Yum and configure environment variables.
+
+   ```bash
+   yum install -y git make snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
 
    export JAVA_HOME=/usr/lib/jvm/java-11
    export PATH=$JAVA_HOME/bin:$PATH
    ```
 
-3. Obtain the patch file of the optimization feature and upload it to the `$HOME` directory.
+4. Obtain the patch file of the optimization feature and upload it to the `$HOME` directory.
 
    For details about how to obtain the patch file, see [Table 2](#os-and-software-requirements).
 
-4. Run the following commands to apply the dynamic level capacity optimization feature. If no output is displayed, the patch is successfully applied.
+5. Run the following commands to apply the dynamic capacity optimization feature patch. If no output is displayed, the patch is successfully applied.
 
    ```bash
    cd $HOME/rocksdb
-   patch -p1 < 0004_dynamic_capacity_opt.patch
+   git apply --whitespace=nowarn 0004_dynamic_capacity_opt.patch
    ```
 
-5. Compile the RocksDB JAR packages and related dynamic libraries to use the dynamic level capacity optimization feature.
+6. Compile the RocksDB JAR packages and related dynamic libraries to use the dynamic capacity optimization feature.
 
    1. Compile the JAR packages and related dynamic libraries of RocksDB.
 
@@ -85,13 +101,13 @@ The RocksDB dynamic level capacity optimization feature is developed for RocksDB
          ~/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar.sha1
       ```
 
-6. Run the YCSB test to verify whether the dynamic level capacity optimization feature takes effect.
+7. Run the YCSB test to verify whether the dynamic capacity optimization feature takes effect.
 
-   The combination of five features—prefetch optimization, CRC32 optimization, Bloom filter lookup optimization, dynamic level capacity optimization, and index block HashSearch optimization—yields an average 10% performance improvement across YCSB workloads a to f. [Figure 1](#performance-comparison-before-and-after-enabling-the-five-features) shows the performance comparison before and after optimization.
+   The combination of the five features—prefetch optimization, CRC32 optimization, filter optimization, dynamic capacity optimization, and HashSearch optimization—yields a 10% performance improvement across YCSB workloads A to F on average. [Figure 1](#performance-comparison-before-and-after-enabling-the-five-features) shows the performance comparison before and after optimization.
 
    **Figure 1** Performance comparison before and after enabling the five features<a id="performance-comparison-before-and-after-enabling-the-five-features"></a>
 
-   <img src="figures/performance-comparison-features-combined.png" alt="Performance comparison before and after enabling the five features" style="zoom:40%;" />
+   ![Bar chart for performance comparison on YCSB workloads A to F before and after enabling the five features, showing a significant performance improvement after feature enablement](figures/performance-comparison-features-combined.png)
 
 ## Security Check and Hardening
 
@@ -102,7 +118,7 @@ echo 2 > /proc/sys/kernel/randomize_va_space
 cat /proc/sys/kernel/randomize_va_space
 ```
 
-![](figures/en-us_image_0000002504021297.png)
+![ASLR security check](figures/en-us_image_0000002504021297.png)
 
 ## Change History
 
