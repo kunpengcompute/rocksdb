@@ -1,12 +1,14 @@
 # RocksDB 6.26.1 Filter Optimization Feature Guide
 
-<!-- md-trans-meta sourceCommit=d70fbb411c921cba0ce6bde35a94ac7ed5623923 translatedAt=2026-09-14T02:05:10.189Z pushedAt=2026-09-15T08:23:22.993Z -->
+<!-- md-trans-meta sourceCommit=65b1b2112271651243eb137ee5992b2f4a22d205 translatedAt=2026-11-13T05:59:28.291Z pushedAt=2026-11-13T09:15:54.811Z nl=2 -->
+
+This document introduces the RocksDB 6.26.1 filter optimization feature. It describes the optimization principle of this feature, and provides environment requirements and the operation steps for patch integration, compilation, and verification. This document is intended for users who need to improve Bloom filter query performance on the Kunpeng platform.
 
 ## Feature Description
 
-### Introduction
+### Overview
 
-This document describes the principles, installation, and usage of the Bloom filter query optimization feature for RocksDB 6.26.1.
+This document mainly describes the optimization principle, installation, and usage of the RocksDB 6.26.1 filter optimization feature.
 
 RocksDB is a high-performance, embedded, and persistent key-value storage engine developed by Meta based on C++ and Log-Structured Merge-Tree (LSM-Tree), and is widely used in scenarios such as databases, cache systems, and real-time data processing.
 
@@ -32,17 +34,19 @@ This document provides guidance based on specific environments. Before performin
 
 | Item   | Description          |
 | ------ | ------------- |
-| CPU    | Kunpeng 950 processor |
+| CPU | New Kunpeng 920 processor model or Kunpeng 950 processor |
 
 **Table 2** OS and software requirements<a id="os-and-software-requirements"></a>
 
-| Item                                            | Version                         | How to Obtain                                                                                                                          |
-| ----------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| OS                                        | openEuler 24.03 LTS SP3      | [Link](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
-| RocksDB                                     | 6.26.1                       | [Link](https://github.com/facebook/rocksdb/tree/v6.26.1)                                                                      |
-| GCC | 12.3.1                   | Provided with openEuler 24.03 LTS SP3.                                                                                                  |
-| Java  |     11             | Install it using Yum on openEuler 24.03 LTS SP3 when the network connection is normal.                                                               |
-| Patch file                                        | `0003_bloomfilter_opt.patch`   | [Link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches/0003_bloomfilter_opt.patch)            |
+| Item | Version | How to Obtain |
+| --- | --- | --- |
+| OS | openEuler 24.03 LTS SP3 | [openEuler 24.03 LTS SP3 ISO image download link (AArch64)](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-aarch64-dvd.iso) |
+| OS | openEuler 22.03 LTS SP4 | [openEuler 22.03 LTS SP4 ISO image download link (AArch64)](https://repo.huaweicloud.com/openeuler/openEuler-22.03-LTS-SP4/ISO/aarch64/openEuler-22.03-LTS-SP4-everything-aarch64-dvd.iso) |
+| RocksDB | 6.26.1 | [RocksDB 6.26.1 source code repository](https://github.com/facebook/rocksdb/tree/v6.26.1) |
+| GCC | 12.3.1 (24.03 LTS SP3) | Install it using Yum. |
+| GCC | 12.3.1 (22.03 LTS SP4) | [Kunpeng GCC 12.3.1 installation package download link](https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz) |
+| Java | 11 | Install it using Yum. |
+| Filter optimization patch | `0003_bloomfilter_opt.patch` | [Patch download link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches/0003_bloomfilter_opt.patch) |
 
 ## Installation Environment
 
@@ -57,34 +61,45 @@ To install and use this feature, you need to first apply the patch file to the R
    git checkout v6.26.1
    ```
 
-2. Install dependencies using Yum and configure environment variables.
+2. Download and install GCC 12.3.1.
 
    ```bash
-   yum install -y git make gcc-c++ snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
-   
+   cd ~
+   wget https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   tar -zxvf gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+
+   export PATH=~/gcc-12.3.1-2025.06-aarch64-linux/bin:$PATH
+   export LD_LIBRARY_PATH=~/gcc-12.3.1-2025.06-aarch64-linux/lib64:$LD_LIBRARY_PATH
+   export INCLUDE=~/gcc-12.3.1-2025.06-aarch64-linux/include:$INCLUDE
+   ```
+
+3. Install dependencies using Yum and configure environment variables.
+
+   ```bash
+   yum install -y git make snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
+
    export JAVA_HOME=/usr/lib/jvm/java-11
    export PATH=$JAVA_HOME/bin:$PATH
    ```
 
-3. Obtain the patch file of the optimization feature and upload it to the home directory `~`.
+4. Obtain the patch file of the optimization feature and upload it to the home directory `~`.
 
    For details about how to obtain the patch, see [**Table 2**](#os-and-software-requirements).
 
-4. Run the following commands to apply the optimization feature. If no output is displayed, the patch is successfully applied.
+5. Run the following commands to apply the optimization feature. If no output is displayed, the patch is successfully applied.
 
    ```bash
    cd ~/rocksdb
-   patch -p1 < ~/0003_bloomfilter_opt.patch
+   git apply --whitespace=nowarn ~/0003_bloomfilter_opt.patch
    ```
 
-5. Compile the RocksDB JAR packages and related dynamic libraries to use the optimization feature.
-
+6. Compile the RocksDB JAR packages and related dynamic libraries to use the optimization feature.
    1. Compile the JAR packages and related dynamic libraries of RocksDB.
 
       ```bash
       make clean
       PORTABLE=1 DEBUG_LEVEL=0 make rocksdbjava -j`nproc` DISABLE_WARNING_AS_ERROR=1 DISABLE_JEMALLOC=1
-      ```   
+      ```
 
    2. (Optional) If an error is reported during the compilation, indicating that JAR packages are missing, clear the files, manually download the missing JAR packages, and then perform compilation again.
 
@@ -125,7 +140,13 @@ To install and use this feature, you need to first apply the patch file to the R
       export LD_LIBRARY_PATH=~/Test/rocksdb-lib:$LD_LIBRARY_PATH
       ```
 
-6. (Optional) Use the YCSB tool to test the performance improvement after enabling this feature.
+7. Run the YCSB test to verify whether the Bloom filter SVE2 vectorization-based optimization feature takes effect.
+
+   After the five features (prefetch optimization, CRC32 optimization, filter optimization, dynamic capacity optimization, and HashSearch optimization) are used together, the performance of YCSB workloads A to F improves by 10% on average. [**Figure 1**](#performance-comparison-before-and-after-enabling-the-five-features) compares the performance before and after optimization.
+
+   **Figure 1** Performance comparison before and after enabling the five features<a id="performance-comparison-before-and-after-enabling-the-five-features"></a>
+
+   ![Bar chart comparing YCSB workloads A–F performance before and after enabling the five features (prefetch optimization, CRC32 optimization, filter optimization, dynamic capacity optimization, and HashSearch optimization), showing significant throughput improvement after the features are enabled](figures/performance-comparison-features-combined.png)
 
 ## Security Check and Hardening
 
@@ -136,7 +157,7 @@ echo 2 | sudo tee /proc/sys/kernel/randomize_va_space
 cat /proc/sys/kernel/randomize_va_space
 ```
 
-![](figures/en-us_image_0000002504021297.png)
+![Screenshot of the check result showing the ASLR hardening command executed in the terminal, with the randomize_va_space value echoed as 2](figures/en-us_image_0000002504021297.png)
 
 ## Change History
 

@@ -1,12 +1,14 @@
-# RocksDB HashSearch Optimization Feature Guide
+# RocksDB 6.26.1 HashSearch Optimization Feature Guide
 
-<!-- md-trans-meta sourceCommit=d70fbb411c921cba0ce6bde35a94ac7ed5623923 translatedAt=2026-09-14T02:15:11.176Z pushedAt=2026-09-15T08:33:13.642Z -->
+<!-- md-trans-meta sourceCommit=cce4c41ab3f9713d7de44fe852178c394f759ac7 translatedAt=2026-11-13T05:58:11.185Z pushedAt=2026-11-16T03:30:54.012Z nl=2 -->
+
+This document describes the RocksDB HashSearch optimization feature. By optimizing prefix configuration matching, HashSearch metadata loading, and block parsing, this feature narrows the query range for candidate data blocks and reduces unnecessary index block comparisons and drive I/O. This document is intended for users who need to install and use this optimization feature.
 
 ## Feature Description
 
-### Introduction
+### Overview
 
-This document describes the principles, installation, and usage of the index block HashSearch optimization feature for RocksDB.
+This document describes the principles, installation, and usage of the HashSearch optimization feature for RocksDB.
 
 RocksDB is a high-performance, embedded, and persistent key-value storage engine developed by Meta (formerly Facebook). It is implemented based on C++ and can be used as an embedded engine or as a storage database in client-server (C/S) mode. RocksDB uses the Log-Structured Merge-Tree (LSM-Tree) data structure to convert random writes into sequential writes, significantly improving the write throughput. This data structure is especially suitable for high-concurrency write scenarios. RocksDB also excels in point query and range query, and is widely used in scenarios such as databases, cache systems, and real-time data processing.
 
@@ -34,11 +36,13 @@ This document provides guidance based on specific environments. Before performin
 
 |Item|Version|How to Obtain|
 |--|--|--|
-|OS| openEuler 24.03 LTS SP3|[Link](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso)|
-|RocksDB|6.26.1| [Link](https://github.com/facebook/rocksdb/tree/v6.26.1) |
-|GCC|12.3.1|Provided with openEuler 24.03 LTS SP3.|
-|Java|11|Install it using Yum on openEuler 24.03 LTS SP3 when the network connection is normal.|
-|Patch file|`0005_fix_hashsearch_problem.patch`|[Link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches/0005_fix_hashsearch_problem.patch)|
+| OS | openEuler 24.03 LTS SP3 | [openEuler-24.03-LTS-SP3-aarch64-dvd.iso](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
+| OS | openEuler 22.03 LTS SP4 | [openEuler-22.03-LTS-SP4-aarch64-dvd.iso](https://repo.huaweicloud.com/openeuler/openEuler-22.03-LTS-SP4/ISO/aarch64/openEuler-22.03-LTS-SP4-everything-aarch64-dvd.iso) |
+| RocksDB | 6.26.1 | [RocksDB v6.26.1 source code repository](https://github.com/facebook/rocksdb/tree/v6.26.1) |
+| GCC | 12.3.1 (24.03 LTS SP3) | Install it using Yum. |
+| GCC | 12.3.1 (22.03 LTS SP4) | [Kunpeng GCC 12.3.1 package](https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz) |
+| Java | 11 | Install it using Yum. |
+| HashSearch optimization patch | `0005_fix_hashsearch_problem.patch` | [Patch file](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches/0005_fix_hashsearch_problem.patch) |
 
 ## Feature Installation and Usage
 
@@ -46,45 +50,66 @@ The RocksDB index block HashSearch optimization feature is developed for RocksDB
 
 1. Use Git to clone RocksDB, switch to version 6.26.1, and place it in the home directory `~`.
 
-   ```shell
+   ```bash
    cd ~
    git clone https://github.com/facebook/rocksdb.git
    cd rocksdb/
    git checkout v6.26.1
    ```
 
-2. Install dependencies using Yum and configure environment variables.
+2. Download and install GCC 12.3.1.
 
-   ```shell
-   yum install -y git make gcc-c++ snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
+   ```bash
+   cd ~
+   wget https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   tar -zxvf gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   
+   export PATH=~/gcc-12.3.1-2025.06-aarch64-linux/bin:$PATH
+   export LD_LIBRARY_PATH=~/gcc-12.3.1-2025.06-aarch64-linux/lib64:$LD_LIBRARY_PATH
+   export INCLUDE=~/gcc-12.3.1-2025.06-aarch64-linux/include:$INCLUDE
+   ```
+
+3. Install dependencies using Yum and configure environment variables.
+
+   ```bash
+   yum install -y git make snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
    
    export JAVA_HOME=/usr/lib/jvm/java-11
    export PATH=$JAVA_HOME/bin:$PATH
    ```
 
-3. Obtain the patch file of the optimization feature and upload it to the home directory `~`.
+4. Obtain the patch file of the optimization feature and upload it to the home directory `~`.
 
    For details about how to obtain the patch, see [**Table 2**](#os-and-software-requirements).
 
-4. Run the following commands to apply the optimization feature. If no output is displayed, the patch is successfully applied.
+5. Run the following commands to apply the optimization feature. If no output is displayed, the patch is successfully applied.
 
-   ```shell
+   Note: Before applying the `0005_fix_hashsearch_problem.patch` file, the 0001–0004 patch files corresponding to prefetch optimization, CRC32 optimization, filter optimization, and dynamic capacity optimization must be applied in sequential order.
+
+   ```bash
    cd ~/rocksdb
-   patch -p1 < ~/0005_fix_hashsearch_problem.patch
+   git apply --whitespace=nowarn ~/0005_fix_hashsearch_problem.patch
    ```
 
-5. Compile the RocksDB JAR packages and related dynamic libraries to use the optimization feature.
+     The `0005_fix_hashsearch_problem_independent_test.patch` file can be applied independently into the RocksDB source code to use this optimization feature.
+
+   ```bash
+   cd ~/rocksdb
+   git apply --whitespace=nowarn ~/0005_fix_hashsearch_problem_independent_test.patch
+   ```
+
+6. Compile the RocksDB JAR packages and related dynamic libraries to use this optimization feature.
 
    1. Compile the JAR packages and related dynamic libraries of RocksDB.
 
-      ```shell
+      ```bash
       make clean
       PORTABLE=1 DEBUG_LEVEL=0 make rocksdbjava -j`nproc` DISABLE_WARNING_AS_ERROR=1 DISABLE_JEMALLOC=1
       ```
 
    2. (Optional) If an error is reported during the compilation, indicating that JAR packages are missing, clear the files, manually download the missing JAR packages, and then perform compilation again.
 
-      ```shell
+      ```bash
       cd ~/rocksdb
       make clean
       mkdir -p java/test-libs
@@ -95,10 +120,10 @@ The RocksDB index block HashSearch optimization feature is developed for RocksDB
       wget https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/2.2/hamcrest-core-2.2.jar --no-check-certificate
       wget https://repo1.maven.org/maven2/junit/junit/4.13.1/junit-4.13.1.jar --no-check-certificate
       ```
-
+      
    3. Replace the JAR package in the local Maven repository.
 
-      ```shell
+      ```bash
       cd ~/rocksdb
       cp java/target/rocksdbjni-6.26.1-linux64.jar \
          ~/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar
@@ -108,7 +133,7 @@ The RocksDB index block HashSearch optimization feature is developed for RocksDB
 
    4. Extract the native dynamic library and set `LD_LIBRARY_PATH`.
 
-      ```shell
+      ```bash
       # Create the library storage directory (for YCSB).
       mkdir -p ~/Test/rocksdb-lib
       # Clear old files.
@@ -122,11 +147,13 @@ The RocksDB index block HashSearch optimization feature is developed for RocksDB
       ```
 
       Note: Modify the preceding paths and files based on the actual situation.  
-6. Run the YCSB test to verify whether the HashSearch optimization feature takes effect.
-      The combination of five features—prefetch optimization, CRC32 optimization, Bloom filter lookup optimization, dynamic level capacity optimization, and index block HashSearch optimization—yields an average 10% performance improvement across YCSB workloads a to f under a 16-vCPU configuration. [Figure 1](#performance-comparison-before-and-after-enabling-the-five-features) shows the performance comparison before and after optimization.
+7. Run the YCSB test to verify whether the HashSearch optimization feature takes effect.
 
-      **Figure 1** Performance comparison before and after enabling the five features<a id="performance-comparison-before-and-after-enabling-the-five-features"></a>  
-      <img src="figures/performance-comparison-features-combined.png" alt="Performance comparison before and after enabling the five features" style="zoom:40%;" />
+   The combination of the five features—prefetch optimization, CRC32 optimization, filter optimization, dynamic capacity optimization, and HashSearch optimization—yields a 10% performance improvement across YCSB workloads A to F on average. [Figure 1](#performance-comparison-before-and-after-enabling-the-five-features) shows the performance comparison before and after optimization.
+
+   **Figure 1** Performance comparison before and after enabling the five features<a id="performance-comparison-before-and-after-enabling-the-five-features"></a>
+
+   ![Bar chart for query performance comparison on YCSB workloads A–F before and after enabling the five features, showing a significant improvement after feature enablement](figures/performance-comparison-features-combined.png)
 
 ## Security Check and Hardening
 
@@ -137,7 +164,7 @@ echo 2 > /proc/sys/kernel/randomize_va_space
 cat /proc/sys/kernel/randomize_va_space
 ```
 
-![](figures/en-us_image_0000002504021297.png)
+![Terminal echo and verification result screenshot showing that the randomize_va_space value is 2 after ASLR hardening command execution](figures/en-us_image_0000002504021297.png)
 
 ## Change History
 
