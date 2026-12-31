@@ -1,17 +1,19 @@
 # RocksDB 6.26.1 GCC Compilation Optimization Feature Guide
 
-<!-- md-trans-meta sourceCommit=d70fbb411c921cba0ce6bde35a94ac7ed5623923 translatedAt=2026-09-14T02:12:38.067Z pushedAt=2026-09-15T06:36:56.504Z -->
+<!-- md-trans-meta sourceCommit=cce4c41ab3f9713d7de44fe852178c394f759ac7 translatedAt=2026-11-13T05:59:28.544Z pushedAt=2026-11-16T06:12:25.573Z nl=2 -->
+
+This document introduces the RocksDB 6.26.1 GCC compilation optimization feature. It describes the method of enabling GCC compilation optimization via build script parameters, the environment requirements, and the verification process. It is intended for users who need to enable the GCC compilation optimization feature for RocksDB.
 
 ## Feature Description
 
-### Introduction
+### Overview
 
 This document describes the method, environment requirements, and verification process for enabling the GCC compilation optimization feature for RocksDB via build script parameters.
 As an embedded key-value storage engine, RocksDB has execution hotspots that vary with the read/write ratio, data access distribution, and request types of the upper-layer workload. Static compilation alone cannot accurately reflect these differences. Runtime information therefore needs to be collected under representative workloads so that the compiler can optimize code generation around the actual hotspots.  The GCC compilation optimization feature uses compiler options to change the optimization level or architecture-specific instructions for object files and final output.
 
 ### Principles
 
-RocksDB is optimized at compile time using GCC PGO. During service testing, RocksDB's function execution counts and branch information are collected, and RocksDB is then rebuilt using the generated profile (profiling data). Based on this, GCC identifies the hot paths under the current workload and adjusts compilation decisions such as function inlining, branch prediction, code layout, and loop optimization.
+RocksDB is optimized at compile time using GCC PGO. During workload testing, RocksDB's function execution counts and branch information are collected, and RocksDB is then rebuilt using the generated profile (profiling data). Based on this, GCC identifies the hot paths under the current workload and adjusts compilation decisions such as function inlining, branch prediction, code layout, and loop optimization.
 RocksDB's compilation process consists of three stages: instrumented build, workload testing, and feedback-based build. First, an instrumented version of RocksDB is built with `-fprofile-generate`. Then, workload tests are run, writing information such as function execution counts and branch outcomes to a specified profile directory. The read/write ratio, data scale, and access distribution of the test workload are used to simulate the target workload's access pattern. The generated profile therefore reflects the function hotspots and branch behavior under that workload.
 Finally, an optimized version of RocksDB is rebuilt using the generated profile with the `-fprofile-use` option.
 
@@ -27,13 +29,15 @@ This document provides guidance based on specific environments. Before performin
 
 **Table 2** OS and software requirements<a id="os-and-software-requirements"></a>
 
-| Item | Requirement | How to Obtain |
-| ----------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| OS | openEuler 24.03 LTS SP3 | [Link](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
-| GCC | 12.3.1 | Provided with openEuler 24.03 LTS SP3. |
-| JDK | 11 | Install it using Yum on openEuler 24.03 LTS SP3 when the network connection is normal. |
-| RocksDB | 6.26.1 | [Link](https://github.com/facebook/rocksdb/tree/v6.26.1) |
-| Optimization feature patches | Patches `0001` to `0005` | [Link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches) |
+| Item | Version | How to Obtain |
+| --- | --- | --- |
+| OS | openEuler 24.03 LTS SP3 | [openEuler-24.03-LTS-SP3 code repository](https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3/ISO/aarch64/openEuler-24.03-LTS-SP3-everything-aarch64-dvd.iso) |
+| OS | openEuler 22.03 LTS SP4 | [openEuler-22.03-LTS-SP4 code repository](https://repo.huaweicloud.com/openeuler/openEuler-22.03-LTS-SP4/ISO/aarch64/openEuler-22.03-LTS-SP4-everything-aarch64-dvd.iso) |
+| RocksDB | 6.26.1 | [rocksdb repository (v6.26.1 branch)](https://github.com/facebook/rocksdb/tree/v6.26.1) |
+| GCC | 12.3.1 (24.03 LTS SP3) | Install it using Yum. |
+| GCC | 12.3.1 (22.03 LTS SP4) | [Kunpeng compilation tool download link](https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz) |
+| Java | 11 | Install it using Yum. |
+| GCC compilation optimization patches | Patches `0001` to `0005` | [Link](https://gitcode.com/boostkit/rocksdb/tree/master/src/rocksdb-6.26.1/feature-patches) |
 
 ## Feature Installation and Usage
 
@@ -46,40 +50,32 @@ This document provides guidance based on specific environments. Before performin
    git checkout v6.26.1
    ```
 
-2. Install dependencies using Yum and configure environment variables.
+2. Download and install GCC 12.3.1.
 
    ```bash
-   yum install -y git make gcc-c++ snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
+   cd ~
+   wget https://mirrors.huaweicloud.com/kunpeng/archive/compiler/kunpeng_gcc/gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+   tar -zxvf gcc-12.3.1-2025.06-aarch64-linux.tar.gz
+
+   export PATH=~/gcc-12.3.1-2025.06-aarch64-linux/bin:$PATH
+   export LD_LIBRARY_PATH=~/gcc-12.3.1-2025.06-aarch64-linux/lib64:$LD_LIBRARY_PATH
+   export INCLUDE=~/gcc-12.3.1-2025.06-aarch64-linux/include:$INCLUDE
+   ```
+
+3. Install dependencies using Yum and configure environment variables.
+
+   ```bash
+   yum install -y git make snappy snappy-devel zlib zlib-devel bzip2 bzip2-devel lz4 lz4-devel zstd zstd-devel java java-devel java-11-openjdk-devel gflags gflags-devel flex python maven
 
    export JAVA_HOME=/usr/lib/jvm/java-11
    export PATH=$JAVA_HOME/bin:$PATH
    ```
 
-3. (Optional) Obtain the patch files for the optimization feature and upload them to the `$HOME` directory.
+4. (Optional) Obtain the patch files for the optimization feature and upload them to the `$HOME` directory.
 
    For details about how to obtain the patches, see [Table 2](#os-and-software-requirements).
 
-4. (Optional) Go to the `$HOME/rocksdb` directory and apply the `0001` to `0005` patches in sequence according to the actual file names in the `feature-patches` directory. If no output is displayed, the patches are applied successfully.
-
-5. Compile the RocksDB JAR packages and related dynamic libraries to use the GCC compilation optimization feature.
-
-   1. Compile the JAR packages and related dynamic libraries of RocksDB.
-
-      ```bash
-      cd "$HOME/rocksdb"
-      make clean
-      PORTABLE=1 DEBUG_LEVEL=0 make rocksdbjava -j$nproc DISABLE_WARNING_AS_ERROR=1 DISABLE_JEMALLOC=1
-      ```
-
-   2. Replace the JAR package in the local Maven repository.
-
-      ```bash
-      cd "$HOME/rocksdb"
-      cp java/target/rocksdbjni-6.26.1-linux64.jar \
-         "~/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar"
-      cp java/target/rocksdbjni-6.26.1-linux64.jar.sha1 \
-         "~/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar.sha1"
-      ```
+5. (Optional) Go to the `$HOME/rocksdb` directory and apply the `0001` to `0005` patches in sequence according to the actual file names in the `feature-patches` directory. If no output is displayed, the patches are applied successfully.
 
 6. Enable the GCC compilation optimization feature for RocksDB.
 
@@ -100,26 +96,11 @@ This document provides guidance based on specific environments. Before performin
 
       make clean
       PORTABLE=1 DEBUG_LEVEL=0 make rocksdbjava -j$nproc DISABLE_WARNING_AS_ERROR=1 DISABLE_JEMALLOC=1
-
-      cp java/target/rocksdbjni-6.26.1-linux64.jar \
-         "$HOME/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar"
-      cp java/target/rocksdbjni-6.26.1-linux64.jar.sha1 \
-         "$HOME/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar.sha1"
       ```
 
-   2. Run stress tests for profiling. Take YCSB as an example: run performance benchmarks for workloads a to f consecutively on pre-warmed data. The instrumented build is slower at runtime. After it completes, verify that the profiling data files have been generated in the directory specified by `-fprofile-generate`.
+   2. Run stress tests for profiling.
 
-      ```bash
-      cd "$HOME/YCSB_RUN/YCSB_RUN/ycsb-rocksdb-binding-0.18.0-SNAPSHOT"
-
-      taskset -c 0-15 ./bin/ycsb run rocksdb -s \
-      -P workloads/workloada \
-      -p fieldlength=256 -p fieldcount=1 \
-      -p recordcount=100000000 -p operationcount=100000000 \
-      -p rocksdb.dir="$HOME/data/workload_data/" \
-      -p rocksdb.optionsfile="$HOME/data/configs/dbsnappyrun.ini" \
-      -p rocksdb.cfs=default -p table=default -threads 5
-      ```
+      Take the YCSB stress test as an example. For details, see [Kunpeng YCSB Test Guide](https://www.hikunpeng.com/document/detail/en/kunpengdbs/testguide/tstg/kunpengycsbformong_11_0001.html).
 
    3. Recompile the optimized version of RocksDB.
 
@@ -140,36 +121,17 @@ This document provides guidance based on specific environments. Before performin
 
       make clean
       PORTABLE=1 DEBUG_LEVEL=0 make rocksdbjava -j$nproc DISABLE_WARNING_AS_ERROR=1 DISABLE_JEMALLOC=1
-
-      cp java/target/rocksdbjni-6.26.1-linux64.jar \
-         "$HOME/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar"
-      cp java/target/rocksdbjni-6.26.1-linux64.jar.sha1 \
-         "$HOME/.m2/repository/org/rocksdb/rocksdbjni/6.26.1/rocksdbjni-6.26.1.jar.sha1"
       ```
 
-7. Run the performance test. Take YCSB as an example.
+7. Run the test to verify whether the GCC compilation optimization feature takes effect.
 
-   ```bash
-   # Delete the current loaded data directory, restore the backup data, and run the stress test again
-   rm -rf $HOME/data/workload_data/
-   cp -r $HOME/data/workload_data_backup $HOME/data/workload_data/
+   Take the YCSB stress test as an example. For details, see [Kunpeng YCSB Test Guide](https://www.hikunpeng.com/document/detail/en/kunpengdbs/testguide/tstg/kunpengycsbformong_11_0001.html).
 
-   cd "$HOME/YCSB_RUN/YCSB_RUN/ycsb-rocksdb-binding-0.18.0-SNAPSHOT"
-
-   taskset -c 0-15 ./bin/ycsb run rocksdb -s \
-   -P workloads/workloada \
-   -p fieldlength=256 -p fieldcount=1 \
-   -p recordcount=100000000 -p operationcount=100000000 \
-   -p rocksdb.dir="$HOME/data/workload_data/" \
-   -p rocksdb.optionsfile="$HOME/data/configs/dbsnappyrun.ini" \
-   -p rocksdb.cfs=default -p table=default -threads 5
-   ```
-
-   The combined use of GCC compilation optimization and memory allocation optimization yields an average 10% performance improvement across YCSB benchmark workloads a to f. [Figure 1](#performance-comparison-before-and-after-enabling-the-two-features) shows the comparison before and after optimization.
+   In the test, each RocksDB instance is bound to eight cores and runs with 16 threads. The dataset contains 100 million records with 256-byte values. Five YCSB client threads are used to execute YCSB workloads A to F in sequence. The combined use of GCC compilation optimization and memory allocation optimization yields a 10% performance improvement on average. [Figure 1](#performance-comparison-before-and-after-enabling-the-two-features) shows the comparison before and after optimization.
 
    **Figure 1** Performance comparison before and after enabling the two features<a id="performance-comparison-before-and-after-enabling-the-two-features"></a>
 
-   <img src="figures/performance-comparison-features-combined.png" alt="Performance comparison before and after enabling the two features" style="zoom:40%;" />
+   ![Performance comparison before and after enabling the two features](figures/performance-comparison-features-combined.png)
 
 ## Security Check and Hardening
 
@@ -180,7 +142,7 @@ echo 2 > /proc/sys/kernel/randomize_va_space
 cat /proc/sys/kernel/randomize_va_space
 ```
 
-![](figures/en-us_image_0000002504021297.png)
+![Terminal screenshot showing the echo of randomize_va_space with a value of 2 after command execution](figures/en-us_image_0000002504021297.png)
 
 ## Change History
 
